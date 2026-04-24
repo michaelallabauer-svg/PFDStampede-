@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF Stamp Template Editor</title>
+  <link rel="stylesheet" href="/static/admin/pdf-stamp-editor.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">PS</div>
+        <div>
+          <p class="eyebrow">ECM Admin Module</p>
+          <h1>PDF Stamp Editor</h1>
+        </div>
+      </div>
+      <button id="new-template-button" class="ghost-button" type="button">Neue Vorlage</button>
+      <div class="panel-heading">
+        <h2>Vorlagen</h2>
+        <span id="template-count" class="counter">0</span>
+      </div>
+      <div id="template-list" class="template-list"></div>
+      <div class="sidebar-note">
+        <p>Der Editor ist bewusst als loses Admin-Modul aufgebaut.</p>
+        <p>Du kannst das UI spaeter in React, Vue oder direkt in dein ECM-Frontend uebernehmen und nur die REST-API behalten.</p>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Reusable Template Management</p>
+          <h2>Vorlagen pflegen, testen und spaeter in die ECM-Admin-App einbetten</h2>
+        </div>
+        <div class="hero-actions">
+          <button id="save-template-button" class="primary-button" type="button">Vorlage speichern</button>
+          <button id="delete-template-button" class="danger-button" type="button">Loeschen</button>
+        </div>
+      </section>
+
+      <section class="content-grid">
+        <div class="card editor-card">
+          <div class="card-header">
+            <h3>Template</h3>
+            <p>Name, Beschreibung und fachliche Metadaten</p>
+          </div>
+          <div class="form-grid">
+            <label>
+              <span>Name</span>
+              <input id="template-name" type="text" placeholder="z. B. Eingangsrechnung Standard">
+            </label>
+            <label>
+              <span>Strategie</span>
+              <select id="template-page-strategy">
+                <option value="all">Alle Seiten</option>
+                <option value="first">Erste Seite</option>
+                <option value="last">Letzte Seite</option>
+                <option value="custom">Benutzerdefiniert</option>
+              </select>
+            </label>
+            <label class="full-width">
+              <span>Beschreibung</span>
+              <textarea id="template-description" rows="3" placeholder="Wann und wofuer diese Vorlage genutzt wird"></textarea>
+            </label>
+            <label class="full-width">
+              <span>Metadaten (JSON)</span>
+              <textarea id="template-metadata" rows="4">{}</textarea>
+            </label>
+          </div>
+        </div>
+
+        <div class="card preview-card">
+          <div class="card-header">
+            <h3>Preview</h3>
+            <p>Mit Test-PDF, Beispiel-Indexdaten und optionalen Bildern pruefen</p>
+          </div>
+          <div class="preview-controls">
+            <label>
+              <span>Test-PDF</span>
+              <input id="preview-pdf-file" type="file" accept="application/pdf">
+            </label>
+            <label>
+              <span>Bilddateien</span>
+              <input id="preview-image-files" type="file" multiple accept="image/*">
+            </label>
+            <label class="full-width">
+              <span>Beispiel-Indexdaten (JSON)</span>
+              <textarea id="preview-index-data" rows="5">{
+  "archived_at": "2026-04-24",
+  "invoice_number": "RE-2026-0042"
+}</textarea>
+            </label>
+            <button id="preview-button" class="secondary-button" type="button">Preview erzeugen</button>
+          </div>
+          <iframe id="preview-frame" title="PDF preview"></iframe>
+        </div>
+
+        <div class="card placements-card">
+          <div class="card-header inline-header">
+            <div>
+              <h3>Stempel-Elemente</h3>
+              <p>Jedes Element entspricht einer Position auf dem Dokument</p>
+            </div>
+            <button id="add-item-button" class="ghost-button" type="button">Element hinzufuegen</button>
+          </div>
+          <div id="placements-list" class="placements-list"></div>
+        </div>
+
+        <div class="card integration-card">
+          <div class="card-header">
+            <h3>Integration</h3>
+            <p>So passt der Editor spaeter in eure ECM-Admin-App</p>
+          </div>
+          <ul class="integration-list">
+            <li>Das UI spricht nur mit `/api/v1/pdf-stamp-templates` und `/api/v1/pdf-stamps/preview`.</li>
+            <li>Die aktuelle In-Memory-Repository-Schicht kann spaeter 1:1 durch SQLAlchemy ersetzt werden.</li>
+            <li>Fuer ein bestehendes Frontend koennt ihr die Datei [html] fachlich als Referenz nehmen und die API unveraendert lassen.</li>
+          </ul>
+          <label class="full-width">
+            <span>Aktuelles Template-JSON</span>
+            <textarea id="template-json-output" rows="14" readonly></textarea>
+          </label>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <template id="placement-template">
+    <article class="placement-item">
+      <div class="placement-topbar">
+        <strong class="placement-title">Element</strong>
+        <div class="placement-actions">
+          <button class="move-up" type="button">Hoch</button>
+          <button class="move-down" type="button">Runter</button>
+          <button class="remove-item" type="button">Entfernen</button>
+        </div>
+      </div>
+      <div class="placement-grid">
+        <label>
+          <span>Typ</span>
+          <select data-field="kind">
+            <option value="static_text">Statischer Text</option>
+            <option value="index_text">Indexdaten</option>
+            <option value="image">Bild</option>
+          </select>
+        </label>
+        <label>
+          <span>Seite</span>
+          <input data-field="page_number" type="number" min="1" placeholder="leer = alle">
+        </label>
+        <label>
+          <span>Page Anchor</span>
+          <select data-field="page_anchor">
+            <option value="top_left">Top Left</option>
+            <option value="top_center">Top Center</option>
+            <option value="top_right">Top Right</option>
+            <option value="middle_left">Middle Left</option>
+            <option value="center">Center</option>
+            <option value="middle_right">Middle Right</option>
+            <option value="bottom_left">Bottom Left</option>
+            <option value="bottom_center">Bottom Center</option>
+            <option value="bottom_right">Bottom Right</option>
+          </select>
+        </label>
+        <label>
+          <span>Source Key</span>
+          <input data-field="source_key" type="text" placeholder="z. B. archived_at">
+        </label>
+        <label class="image-upload-field full-width">
+          <span>Bild fuer Preview</span>
+          <input data-field="preview_image_file" type="file" accept="image/*">
+          <small class="field-hint">Waehlt eine lokale Bilddatei fuer dieses Element. Der `source_key` wird automatisch aus dem Dateinamen gesetzt.</small>
+        </label>
+        <label class="full-width">
+          <span>Statischer Text</span>
+          <input data-field="static_value" type="text" placeholder="z. B. Archiviert am:">
+        </label>
+        <label>
+          <span>Offset X</span>
+          <input data-field="x" type="number" step="1">
+        </label>
+        <label>
+          <span>Offset Y</span>
+          <input data-field="y" type="number" step="1">
+        </label>
+        <label>
+          <span>Width</span>
+          <input data-field="width" type="number" min="1" step="1">
+        </label>
+        <label>
+          <span>Height</span>
+          <input data-field="height" type="number" min="1" step="1">
+        </label>
+        <label>
+          <span>Rotation</span>
+          <input data-field="rotation" type="number" step="1">
+        </label>
+        <label>
+          <span>Font</span>
+          <input data-field="font_name" type="text">
+        </label>
+        <label>
+          <span>Font Size</span>
+          <input data-field="font_size" type="number" min="1" max="72">
+        </label>
+        <label>
+          <span>Textfarbe</span>
+          <input data-field="text_color" type="color">
+        </label>
+        <label>
+          <span>Hintergrund</span>
+          <input data-field="fill_color" type="color">
+        </label>
+        <label>
+          <span>Opacity</span>
+          <input data-field="opacity" type="number" min="0" max="1" step="0.05">
+        </label>
+        <label>
+          <span>Text Anchor X</span>
+          <select data-field="horizontal_anchor">
+            <option value="left">Left</option>
+            <option value="center">Center</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+        <label>
+          <span>Text Anchor Y</span>
+          <select data-field="vertical_anchor">
+            <option value="bottom">Bottom</option>
+            <option value="middle">Middle</option>
+            <option value="top">Top</option>
+          </select>
+        </label>
+      </div>
+    </article>
+  </template>
+
+  <script src="/static/admin/pdf-stamp-editor.js"></script>
+</body>
+</html>

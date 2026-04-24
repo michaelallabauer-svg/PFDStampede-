@@ -1,0 +1,7 @@
+.env
+.venv/
+.tmp/
+.local-packages/
+__pycache__/
+*.pyc
+debug-preview.pdf
