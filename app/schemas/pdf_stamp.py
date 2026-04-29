@@ -132,3 +132,23 @@ class PdfStampTemplateSummary(BaseModel):
 class PdfStampTemplatePreviewRequest(BaseModel):
     template: PdfStampTemplatePreview
     index_data: dict[str, str] = Field(default_factory=dict)
+
+
+class PdfStampSaveLocalRequest(BaseModel):
+    template: PdfStampTemplatePreview
+    index_data: dict[str, str] = Field(default_factory=dict)
+    output_filename: str | None = Field(default=None, max_length=255)
+
+
+class SavedPdfResponse(BaseModel):
+    mode: str
+    filename: str
+    absolute_path: str
+    relative_path: str
+
+
+class EcmStampPersistRequest(BaseModel):
+    document_reference: str = Field(min_length=1, max_length=255)
+    template: PdfStampTemplatePreview
+    index_data: dict[str, str] = Field(default_factory=dict)
+    comment: str | None = Field(default=None, max_length=500)

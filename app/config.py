@@ -4,6 +4,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/pdf_stampede"
     use_in_memory_template_repository: bool = False
+    local_output_dir: str = "output"
+    local_template_store_path: str = "data/templates.json"
 
     model_config = SettingsConfigDict(
         env_file=".env",

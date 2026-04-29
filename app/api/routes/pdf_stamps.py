@@ -1,14 +1,23 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from io import BytesIO
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
-from app.schemas.pdf_stamp import PdfStampRequest, PdfStampTemplatePreviewRequest
+from app.dependencies import get_stamped_pdf_persistence
+from app.schemas.pdf_stamp import (
+    EcmStampPersistRequest,
+    PdfStampRequest,
+    PdfStampSaveLocalRequest,
+    PdfStampTemplatePreviewRequest,
+    SavedPdfResponse,
+)
 from app.services.pdf_stamp_service import PdfStampService
+from app.services.stamped_pdf_persistence import LocalFilesystemStampedPdfPersistence
 
 router = APIRouter(prefix="/pdf-stamps", tags=["pdf-stamps"])
 pdf_stamp_service = PdfStampService()
@@ -16,6 +25,25 @@ pdf_stamp_service = PdfStampService()
 
 def _image_key_from_filename(filename: str) -> str:
     return filename.rsplit(".", maxsplit=1)[0].strip()
+
+
+def _build_request_payload(template, index_data: dict[str, str]) -> PdfStampRequest:
+    return PdfStampRequest(
+        placements=template.items,
+        page_strategy=template.page_strategy,
+        index_data=index_data,
+    )
+
+
+def _default_output_filename(original_filename: str | None, requested_filename: str | None = None) -> str:
+    if requested_filename:
+        return requested_filename if requested_filename.lower().endswith(".pdf") else f"{requested_filename}.pdf"
+
+    original_name = original_filename or "document.pdf"
+    if "." in original_name:
+        stem, ext = original_name.rsplit(".", maxsplit=1)
+        return f"{stem}-stamped.{ext}"
+    return f"{original_name}-stamped.pdf"
 
 
 @router.post("/render")
@@ -70,11 +98,7 @@ async def preview_pdf_stamp(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    request_payload = PdfStampRequest(
-        placements=preview_payload.template.items,
-        page_strategy=preview_payload.template.page_strategy,
-        index_data=preview_payload.index_data,
-    )
+    request_payload = _build_request_payload(preview_payload.template, preview_payload.index_data)
     pdf_bytes = await pdf_file.read()
     image_bytes_by_key = {
         _image_key_from_filename(image.filename): await image.read()
@@ -88,3 +112,73 @@ async def preview_pdf_stamp(
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="preview-{pdf_file.filename or "document.pdf"}"'},
     )
+
+
+@router.post("/save-local", response_model=SavedPdfResponse)
+async def save_pdf_stamp_locally(
+    pdf_file: Annotated[UploadFile, File(description="Original PDF document")],
+    payload: Annotated[str, Form(description="JSON payload matching PdfStampSaveLocalRequest")],
+    stamp_images: Annotated[list[UploadFile], File(description="Optional image files keyed by filename")] = [],
+    persistence: LocalFilesystemStampedPdfPersistence = Depends(get_stamped_pdf_persistence),
+) -> SavedPdfResponse:
+    if pdf_file.content_type not in {"application/pdf", "application/octet-stream"}:
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    try:
+        save_payload = PdfStampSaveLocalRequest.model_validate(json.loads(payload))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc.msg}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    request_payload = _build_request_payload(save_payload.template, save_payload.index_data)
+    pdf_bytes = await pdf_file.read()
+    image_bytes_by_key = {
+        _image_key_from_filename(image.filename): await image.read()
+        for image in stamp_images
+        if image.filename
+    }
+    stamped_pdf = pdf_stamp_service.stamp_pdf(pdf_bytes, request_payload, image_bytes_by_key)
+    saved = persistence.save_local_pdf(
+        _default_output_filename(pdf_file.filename, save_payload.output_filename),
+        stamped_pdf,
+    )
+    return SavedPdfResponse(**asdict(saved))
+
+
+@router.post("/persist-ecm", response_model=SavedPdfResponse)
+async def persist_pdf_stamp_to_ecm(
+    pdf_file: Annotated[UploadFile, File(description="Original PDF document")],
+    payload: Annotated[str, Form(description="JSON payload matching EcmStampPersistRequest")],
+    stamp_images: Annotated[list[UploadFile], File(description="Optional image files keyed by filename")] = [],
+    persistence: LocalFilesystemStampedPdfPersistence = Depends(get_stamped_pdf_persistence),
+) -> SavedPdfResponse:
+    if pdf_file.content_type not in {"application/pdf", "application/octet-stream"}:
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    try:
+        persist_payload = EcmStampPersistRequest.model_validate(json.loads(payload))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc.msg}") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    request_payload = _build_request_payload(persist_payload.template, persist_payload.index_data)
+    pdf_bytes = await pdf_file.read()
+    image_bytes_by_key = {
+        _image_key_from_filename(image.filename): await image.read()
+        for image in stamp_images
+        if image.filename
+    }
+    stamped_pdf = pdf_stamp_service.stamp_pdf(pdf_bytes, request_payload, image_bytes_by_key)
+
+    try:
+        saved = persistence.persist_ecm_document_version(
+            persist_payload.document_reference,
+            stamped_pdf,
+            comment=persist_payload.comment,
+        )
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=501, detail=str(exc)) from exc
+
+    return SavedPdfResponse(**asdict(saved))

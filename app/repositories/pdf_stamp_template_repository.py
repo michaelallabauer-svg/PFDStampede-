@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
+from pathlib import Path
 from typing import Protocol
 from uuid import UUID, uuid4
 
@@ -113,6 +115,113 @@ class InMemoryPdfStampTemplateRepository:
             ],
         )
         self.create_template(sample)
+
+
+class FileBackedPdfStampTemplateRepository:
+    """Local JSON persistence for demo mode so templates survive app restarts."""
+
+    def __init__(self, store_path: str) -> None:
+        self.store_path = Path(store_path)
+        self._templates: dict[str, PdfStampTemplateRead] = {}
+        self._load_or_seed()
+
+    def list_templates(self) -> list[PdfStampTemplateSummary]:
+        return [
+            PdfStampTemplateSummary(
+                id=template.id,
+                name=template.name,
+                description=template.description,
+                page_strategy=template.page_strategy,
+                item_count=len(template.items),
+            )
+            for template in self._templates.values()
+        ]
+
+    def create_template(self, template: PdfStampTemplateCreate) -> PdfStampTemplateRead:
+        template_id = str(uuid4())
+        stored = PdfStampTemplateRead(id=template_id, **template.model_dump())
+        self._templates[template_id] = stored
+        self._save()
+        return deepcopy(stored)
+
+    def get_template(self, template_id: str) -> PdfStampTemplateRead | None:
+        template = self._templates.get(template_id)
+        return deepcopy(template) if template else None
+
+    def update_template(self, template_id: str, template: PdfStampTemplateUpdate) -> PdfStampTemplateRead | None:
+        if template_id not in self._templates:
+            return None
+        stored = PdfStampTemplateRead(id=template_id, **template.model_dump())
+        self._templates[template_id] = stored
+        self._save()
+        return deepcopy(stored)
+
+    def delete_template(self, template_id: str) -> bool:
+        deleted = self._templates.pop(template_id, None) is not None
+        if deleted:
+            self._save()
+        return deleted
+
+    def _load_or_seed(self) -> None:
+        if self.store_path.exists():
+            content = json.loads(self.store_path.read_text(encoding="utf-8"))
+            self._templates = {
+                item["id"]: PdfStampTemplateRead.model_validate(item)
+                for item in content.get("templates", [])
+            }
+            if self._templates:
+                return
+        self._seed()
+        self._save()
+
+    def _save(self) -> None:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "templates": [template.model_dump() for template in self._templates.values()],
+        }
+        self.store_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    def _seed(self) -> None:
+        sample = PdfStampTemplateCreate(
+            name="Standard Archivstempel",
+            description="Beispielvorlage fuer Archivierungs- und Logo-Stempel im Kopfbereich.",
+            page_strategy="all",
+            metadata={"category": "archive"},
+            items=[
+                {
+                    "kind": "static_text",
+                    "static_value": "Archiviert am:",
+                    "page_anchor": "top_left",
+                    "x": 24,
+                    "y": -28,
+                    "font_size": 10,
+                    "text_color": "#5A5F73",
+                    "sort_order": 0,
+                },
+                {
+                    "kind": "index_text",
+                    "source_key": "archived_at",
+                    "page_anchor": "top_left",
+                    "x": 110,
+                    "y": -28,
+                    "font_size": 10,
+                    "text_color": "#111827",
+                    "sort_order": 1,
+                },
+                {
+                    "kind": "image",
+                    "source_key": "company_logo",
+                    "page_anchor": "top_right",
+                    "x": -140,
+                    "y": -44,
+                    "width": 110,
+                    "height": 36,
+                    "sort_order": 2,
+                },
+            ],
+        )
+        template_id = str(uuid4())
+        self._templates[template_id] = PdfStampTemplateRead(id=template_id, **sample.model_dump())
 
 
 class SqlAlchemyPdfStampTemplateRepository:

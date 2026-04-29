@@ -253,6 +253,26 @@ textarea {
   grid-row: span 2;
 }
 
+.preview-action-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.save-result {
+  min-height: 22px;
+  color: var(--accent-strong);
+  font-size: 14px;
+}
+
+.save-result.is-error {
+  color: var(--danger);
+}
+
+.save-result.is-pending {
+  color: var(--muted);
+}
+
 #preview-frame {
   margin-top: 16px;
   width: 100%;

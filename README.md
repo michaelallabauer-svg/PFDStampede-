@@ -10,6 +10,7 @@ Referenzimplementierung fuer ein ECM-Feature, mit dem Indexdaten und Grafiken di
 - Textstempel aus Indexdaten oder statischen Texten
 - Grafikstempel mit frei definierter Position und Groesse
 - Admin-Template-Editor mit REST-API und Preview-Workflow
+- Lokales Speichern gestempelter PDFs fuer den PDF-Stamper
 - SQLAlchemy-Modelle fuer persistierbare Stempelvorlagen
 
 ## Typischer Einsatz im ECM
@@ -49,6 +50,20 @@ USE_IN_MEMORY_TEMPLATE_REPOSITORY=true
 ```
 
 Damit kannst du dir den Editor und den kompletten Flow sofort ansehen, auch wenn die PostgreSQL-Zugangsdaten gerade nicht vorliegen. Fuer den produktiven Modus stellst du den Wert wieder auf `false` und setzt `DATABASE_URL`.
+
+Gestempelte PDFs werden im Demo-Modus standardmaessig in `output/` gespeichert. Das Verzeichnis kann ueber `LOCAL_OUTPUT_DIR` angepasst werden.
+Vorlagen werden im Demo-Modus standardmaessig in `data/templates.json` gespeichert. Der Pfad kann ueber `LOCAL_TEMPLATE_STORE_PATH` angepasst werden.
+
+## Lokales Speichern im Editor
+
+Im Editor kann ein gestempeltes PDF direkt serverseitig gespeichert werden:
+
+1. Test-PDF waehlen
+2. Vorlage konfigurieren oder laden
+3. Optional einen Zielnamen eintragen
+4. `Gestempeltes PDF lokal speichern` klicken
+
+Die Anwendung legt die Datei anschliessend im konfigurierten Ausgabeordner ab und zeigt den absoluten Pfad im UI an.
 
 ## API-Beispiel
 
@@ -109,9 +124,12 @@ Fuer die spaetere ECM-Admin-Integration gibt es eine klare REST-Schnittstelle:
 - `PUT /api/v1/pdf-stamp-templates/{template_id}`
 - `DELETE /api/v1/pdf-stamp-templates/{template_id}`
 - `POST /api/v1/pdf-stamps/preview`
+- `POST /api/v1/pdf-stamps/save-local`
+- `POST /api/v1/pdf-stamps/persist-ecm`
 
 Das mitgelieferte Admin-UI nutzt genau diese Endpunkte und kann spaeter 1:1 durch euer produktives Frontend ersetzt werden.
 `page_strategy` wird im Preview bereits beruecksichtigt fuer `all`, `first` und `last`.
+`save-local` speichert serverseitig ein neues gestempeltes PDF im lokalen Ausgabeordner. `persist-ecm` ist als ECM-Ready Vertrag vorbereitet und liefert aktuell bewusst `501 Not Implemented`, bis ein echter ECM-Adapter angeschlossen ist.
 
 ## Architekturhinweise fuer euer ECM
 
@@ -121,6 +139,7 @@ Das mitgelieferte Admin-UI nutzt genau diese Endpunkte und kann spaeter 1:1 durc
 - Fuer Revisionssicherheit solltet ihr das gestempelte PDF als neue Dokumentversion speichern statt das Original zu ueberschreiben.
 - Wenn der Stempel rechtlich relevant ist, trennt fachlich zwischen rein optischem Stempel und digitaler Signatur.
 - Die aktuelle Implementierung nutzt bereits SQLAlchemy plus Alembic und ist auf PostgreSQL 16 ausgerichtet.
+- Die Persistenz von gestempelten PDFs laeuft bereits ueber eine eigene Service-Schnittstelle, sodass spaeter statt Dateisystem eine ECM-Dokumentversion angebunden werden kann.
 
 ## Platzierung ohne absolute Koordinaten
 

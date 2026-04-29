@@ -17,14 +17,17 @@ const elements = {
   placementsList: document.getElementById("placements-list"),
   templateJsonOutput: document.getElementById("template-json-output"),
   previewPdfFile: document.getElementById("preview-pdf-file"),
+  saveOutputFilename: document.getElementById("save-output-filename"),
   previewImageFiles: document.getElementById("preview-image-files"),
   previewIndexData: document.getElementById("preview-index-data"),
   previewFrame: document.getElementById("preview-frame"),
+  saveResult: document.getElementById("save-result"),
   saveButton: document.getElementById("save-template-button"),
   deleteButton: document.getElementById("delete-template-button"),
   addItemButton: document.getElementById("add-item-button"),
   newTemplateButton: document.getElementById("new-template-button"),
   previewButton: document.getElementById("preview-button"),
+  saveLocalButton: document.getElementById("save-local-button"),
   placementTemplate: document.getElementById("placement-template"),
 };
 
@@ -66,6 +69,7 @@ function bindActions() {
   elements.saveButton.addEventListener("click", saveTemplate);
   elements.deleteButton.addEventListener("click", deleteTemplate);
   elements.previewButton.addEventListener("click", generatePreview);
+  elements.saveLocalButton.addEventListener("click", saveStampedPdfLocally);
 }
 
 async function loadTemplates() {
@@ -288,15 +292,7 @@ async function generatePreview() {
   const formData = new FormData();
   formData.append("pdf_file", pdfFile);
   formData.append("payload", JSON.stringify(payload));
-
-  for (const file of elements.previewImageFiles.files) {
-    formData.append("stamp_images", file);
-  }
-  for (const item of state.currentTemplate.items) {
-    if (item.kind === "image" && item.preview_image_file) {
-      formData.append("stamp_images", item.preview_image_file, buildPreviewImageUploadName(item));
-    }
-  }
+  appendStampImages(formData);
 
   const response = await fetch(`${apiBase}/pdf-stamps/preview`, {
     method: "POST",
@@ -313,6 +309,57 @@ async function generatePreview() {
   }
   state.previewUrl = URL.createObjectURL(await response.blob());
   elements.previewFrame.src = state.previewUrl;
+}
+
+async function saveStampedPdfLocally() {
+  const pdfFile = elements.previewPdfFile.files[0];
+  if (!pdfFile) {
+    setSaveResult("Bitte zuerst ein Test-PDF waehlen.", "error");
+    alert("Bitte zuerst ein Test-PDF waehlen.");
+    return;
+  }
+
+  let payload;
+  try {
+    payload = {
+      template: exportCurrentTemplate(),
+      index_data: parseJson(elements.previewIndexData.value, "Beispiel-Indexdaten"),
+      output_filename: elements.saveOutputFilename.value.trim() || null,
+    };
+  } catch (error) {
+    setSaveResult(error.message, "error");
+    alert(error.message);
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("pdf_file", pdfFile);
+  formData.append("payload", JSON.stringify(payload));
+  appendStampImages(formData);
+  setSaveResult("Speichere gestempeltes PDF ...", "pending");
+  elements.saveLocalButton.disabled = true;
+
+  try {
+    const response = await fetch(`${apiBase}/pdf-stamps/save-local`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      setSaveResult(`Speichern fehlgeschlagen: ${detail}`, "error");
+      alert(`Speichern fehlgeschlagen: ${detail}`);
+      return;
+    }
+
+    const saved = await response.json();
+    setSaveResult(`Gespeichert unter: ${saved.absolute_path}`, "success");
+  } catch (error) {
+    const message = `Speichern fehlgeschlagen: ${error.message || error}`;
+    setSaveResult(message, "error");
+    alert(message);
+  } finally {
+    elements.saveLocalButton.disabled = false;
+  }
 }
 
 function exportCurrentTemplate() {
@@ -431,4 +478,26 @@ function buildPreviewImageUploadName(item) {
   const extension = extensionIndex >= 0 ? originalName.slice(extensionIndex) : ".png";
   const sourceKey = (item.source_key || stripExtension(originalName) || "image").trim();
   return `${sourceKey}${extension}`;
+}
+
+function appendStampImages(formData) {
+  for (const file of elements.previewImageFiles.files) {
+    formData.append("stamp_images", file);
+  }
+  for (const item of state.currentTemplate.items) {
+    if (item.kind === "image" && item.preview_image_file) {
+      formData.append("stamp_images", item.preview_image_file, buildPreviewImageUploadName(item));
+    }
+  }
+}
+
+function setSaveResult(message, state) {
+  elements.saveResult.textContent = message;
+  elements.saveResult.classList.remove("is-error", "is-pending");
+  if (state === "error") {
+    elements.saveResult.classList.add("is-error");
+  }
+  if (state === "pending") {
+    elements.saveResult.classList.add("is-pending");
+  }
 }

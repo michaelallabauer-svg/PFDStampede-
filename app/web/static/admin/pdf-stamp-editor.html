@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PDF Stamp Template Editor</title>
-  <link rel="stylesheet" href="/static/admin/pdf-stamp-editor.css">
+  <link rel="stylesheet" href="/static/admin/pdf-stamp-editor.css?v=20260429-2">
 </head>
 <body>
   <div class="shell">
@@ -82,6 +82,10 @@
               <input id="preview-pdf-file" type="file" accept="application/pdf">
             </label>
             <label>
+              <span>Zielname beim Speichern</span>
+              <input id="save-output-filename" type="text" placeholder="z. B. GC-ER-Stempel.pdf">
+            </label>
+            <label>
               <span>Bilddateien</span>
               <input id="preview-image-files" type="file" multiple accept="image/*">
             </label>
@@ -92,7 +96,11 @@
   "invoice_number": "RE-2026-0042"
 }</textarea>
             </label>
-            <button id="preview-button" class="secondary-button" type="button">Preview erzeugen</button>
+            <div class="preview-action-row full-width">
+              <button id="preview-button" class="secondary-button" type="button">Preview erzeugen</button>
+              <button id="save-local-button" class="primary-button" type="button">Gestempeltes PDF lokal speichern</button>
+            </div>
+            <div id="save-result" class="save-result full-width"></div>
           </div>
           <iframe id="preview-frame" title="PDF preview"></iframe>
         </div>
@@ -237,6 +245,6 @@
     </article>
   </template>
 
-  <script src="/static/admin/pdf-stamp-editor.js"></script>
+  <script src="/static/admin/pdf-stamp-editor.js?v=20260429-2"></script>
 </body>
 </html>

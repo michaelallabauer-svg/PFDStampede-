@@ -1,0 +1,124 @@
+{
+  "templates": [
+    {
+      "name": "Standard Archivstempel",
+      "description": "Beispielvorlage fuer Archivierungs- und Logo-Stempel im Kopfbereich.",
+      "page_strategy": "all",
+      "metadata": {
+        "category": "archive"
+      },
+      "items": [
+        {
+          "kind": "static_text",
+          "source_key": null,
+          "static_value": "Archiviert am:",
+          "page_number": null,
+          "page_anchor": "top_left",
+          "x": 24.0,
+          "y": -28.0,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 10,
+          "text_color": "#5A5F73",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 0
+        },
+        {
+          "kind": "index_text",
+          "source_key": "archived_at",
+          "static_value": null,
+          "page_number": null,
+          "page_anchor": "top_left",
+          "x": 110.0,
+          "y": -28.0,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 10,
+          "text_color": "#111827",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 1
+        },
+        {
+          "kind": "image",
+          "source_key": "company_logo",
+          "static_value": null,
+          "page_number": null,
+          "page_anchor": "top_right",
+          "x": -140.0,
+          "y": -44.0,
+          "width": 110.0,
+          "height": 36.0,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 11,
+          "text_color": "#000000",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 2
+        }
+      ],
+      "id": "389e21d5-4c42-4012-8d70-4f93a5533957"
+    },
+    {
+      "name": "GC-ER-Stempel",
+      "description": null,
+      "page_strategy": "first",
+      "metadata": {},
+      "items": [
+        {
+          "kind": "static_text",
+          "source_key": null,
+          "static_value": "Eingangsrechnung",
+          "page_number": 1,
+          "page_anchor": "top_center",
+          "x": 20.0,
+          "y": -20.0,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 11,
+          "text_color": "#000000",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 0
+        },
+        {
+          "kind": "image",
+          "source_key": "Screenshot 2026-04-03 083331",
+          "static_value": null,
+          "page_number": 1,
+          "page_anchor": "center",
+          "x": 20.0,
+          "y": -20.0,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 11,
+          "text_color": "#000000",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 1
+        }
+      ],
+      "id": "98a8d40a-a006-476a-a74a-340e47c42ec4"
+    }
+  ]
+}
