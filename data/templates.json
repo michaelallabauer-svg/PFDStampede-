@@ -119,6 +119,55 @@
         }
       ],
       "id": "98a8d40a-a006-476a-a74a-340e47c42ec4"
+    },
+    {
+      "name": "Kostenstelle",
+      "description": "Um die Kostenstelle auf eine Rechnung zu stempeln und die Rechnung zu unterschreiben.",
+      "page_strategy": "first",
+      "metadata": {},
+      "items": [
+        {
+          "kind": "static_text",
+          "source_key": null,
+          "static_value": "75020",
+          "page_number": null,
+          "page_anchor": "bottom_center",
+          "x": 102.34,
+          "y": 97.73,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 11,
+          "text_color": "#3700ff",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 0
+        },
+        {
+          "kind": "image",
+          "source_key": "sign",
+          "static_value": null,
+          "page_number": null,
+          "page_anchor": "bottom_center",
+          "x": 153.92,
+          "y": 38.09,
+          "width": null,
+          "height": null,
+          "rotation": 0,
+          "font_name": "Helvetica",
+          "font_size": 11,
+          "text_color": "#000000",
+          "fill_color": null,
+          "opacity": 1.0,
+          "horizontal_anchor": "left",
+          "vertical_anchor": "bottom",
+          "sort_order": 1
+        }
+      ],
+      "id": "ab171ad7-6763-4dce-810e-04d5815ae780"
     }
   ]
 }

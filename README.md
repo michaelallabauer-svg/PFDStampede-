@@ -10,6 +10,7 @@ Referenzimplementierung fuer ein ECM-Feature, mit dem Indexdaten und Grafiken di
 - Textstempel aus Indexdaten oder statischen Texten
 - Grafikstempel mit frei definierter Position und Groesse
 - Admin-Template-Editor mit REST-API und Preview-Workflow
+- Drag-and-Drop-Positionierung von Stempeln auf der ersten PDF-Seite
 - Lokales Speichern gestempelter PDFs fuer den PDF-Stamper
 - SQLAlchemy-Modelle fuer persistierbare Stempelvorlagen
 
@@ -64,6 +65,12 @@ Im Editor kann ein gestempeltes PDF direkt serverseitig gespeichert werden:
 4. `Gestempeltes PDF lokal speichern` klicken
 
 Die Anwendung legt die Datei anschliessend im konfigurierten Ausgabeordner ab und zeigt den absoluten Pfad im UI an.
+
+## Interaktive Positionierung
+
+Nach `Preview erzeugen` zeigt der Editor die erste gestempelte PDF-Seite als interaktive Vorschau. Jeder Stempel besitzt dort einen Ziehgriff. Wird er verschoben, aktualisiert der Editor die Offset-Werte `x` und `y` passend zum gewaehlten Seiten-Anker automatisch.
+
+Die interaktive Vorschau dient dem Platzieren auf Seite eins. Mit `page_strategy` und `Seite` steuerst du weiterhin, auf welche weiteren Seiten ein Stempel angewendet wird.
 
 ## API-Beispiel
 
@@ -124,6 +131,7 @@ Fuer die spaetere ECM-Admin-Integration gibt es eine klare REST-Schnittstelle:
 - `PUT /api/v1/pdf-stamp-templates/{template_id}`
 - `DELETE /api/v1/pdf-stamp-templates/{template_id}`
 - `POST /api/v1/pdf-stamps/preview`
+- `POST /api/v1/pdf-stamps/preview-page`
 - `POST /api/v1/pdf-stamps/save-local`
 - `POST /api/v1/pdf-stamps/persist-ecm`
 

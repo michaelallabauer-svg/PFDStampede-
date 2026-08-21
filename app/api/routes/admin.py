@@ -10,4 +10,7 @@ ADMIN_EDITOR_PATH = Path(__file__).resolve().parents[2] / "web" / "static" / "ad
 
 @router.get("/admin/pdf-stamp-editor", include_in_schema=False)
 def open_pdf_stamp_editor() -> FileResponse:
-    return FileResponse(ADMIN_EDITOR_PATH)
+    return FileResponse(
+        ADMIN_EDITOR_PATH,
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )

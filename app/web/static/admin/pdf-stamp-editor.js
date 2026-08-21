@@ -5,6 +5,11 @@ const state = {
   selectedTemplateId: null,
   currentTemplate: createEmptyTemplate(),
   previewUrl: null,
+  previewPage: null,
+  selectedPlacementIndex: null,
+  imageFilesBySourceKey: new Map(),
+  handlesVisible: true,
+  simpleView: localStorage.getItem("pdf-stamp-editor-simple-view") === "true",
 };
 
 const elements = {
@@ -20,20 +25,35 @@ const elements = {
   saveOutputFilename: document.getElementById("save-output-filename"),
   previewImageFiles: document.getElementById("preview-image-files"),
   previewIndexData: document.getElementById("preview-index-data"),
-  previewFrame: document.getElementById("preview-frame"),
+  previewStage: document.getElementById("preview-stage"),
+  previewImage: document.getElementById("preview-image"),
+  previewPlaceholder: document.getElementById("preview-placeholder"),
+  positioningLayer: document.getElementById("positioning-layer"),
+  positioningHelp: document.getElementById("positioning-help"),
+  positioningStatus: document.getElementById("positioning-status"),
   saveResult: document.getElementById("save-result"),
+  templateSaveResult: document.getElementById("template-save-result"),
   saveButton: document.getElementById("save-template-button"),
   deleteButton: document.getElementById("delete-template-button"),
   addItemButton: document.getElementById("add-item-button"),
   newTemplateButton: document.getElementById("new-template-button"),
+  simpleViewToggle: document.getElementById("simple-view-toggle"),
   previewButton: document.getElementById("preview-button"),
   saveLocalButton: document.getElementById("save-local-button"),
+  toggleHandlesButton: document.getElementById("toggle-handles-button"),
   placementTemplate: document.getElementById("placement-template"),
 };
 
 initialize();
 
+window.setInterval(() => {
+  if (state.previewPage && !elements.previewStage.querySelector(".placement-handle")) {
+    safelyRenderPositioningLayer();
+  }
+}, 400);
+
 function initialize() {
+  applySimpleView();
   bindTemplateFields();
   bindActions();
   loadTemplates();
@@ -66,10 +86,24 @@ function bindActions() {
     state.currentTemplate = createEmptyTemplate();
     renderAll();
   });
+  elements.simpleViewToggle.addEventListener("click", toggleSimpleView);
   elements.saveButton.addEventListener("click", saveTemplate);
   elements.deleteButton.addEventListener("click", deleteTemplate);
   elements.previewButton.addEventListener("click", generatePreview);
   elements.saveLocalButton.addEventListener("click", saveStampedPdfLocally);
+  elements.toggleHandlesButton.addEventListener("click", togglePlacementHandles);
+}
+
+function toggleSimpleView() {
+  state.simpleView = !state.simpleView;
+  localStorage.setItem("pdf-stamp-editor-simple-view", String(state.simpleView));
+  applySimpleView();
+}
+
+function applySimpleView() {
+  document.body.classList.toggle("simple-view", state.simpleView);
+  elements.simpleViewToggle.textContent = state.simpleView ? "Erweiterte Ansicht" : "Simple Ansicht";
+  elements.simpleViewToggle.setAttribute("aria-pressed", String(state.simpleView));
 }
 
 async function loadTemplates() {
@@ -90,6 +124,7 @@ async function selectTemplate(templateId) {
   const response = await fetch(`${apiBase}/pdf-stamp-templates/${templateId}`);
   state.currentTemplate = await response.json();
   state.selectedTemplateId = templateId;
+  await hydrateTemplateImageFiles();
   renderAll();
 }
 
@@ -97,6 +132,7 @@ function renderAll() {
   renderTemplateList();
   renderTemplateFields();
   renderPlacements();
+  renderPositioningLayer();
   syncJsonOutput();
 }
 
@@ -127,6 +163,7 @@ function renderPlacements() {
   elements.placementsList.innerHTML = "";
   state.currentTemplate.items.forEach((placement, index) => {
     const node = elements.placementTemplate.content.firstElementChild.cloneNode(true);
+    node.dataset.placementIndex = String(index);
     node.querySelector(".placement-title").textContent = `Element ${index + 1}`;
     bindPlacementNode(node, placement, index);
     elements.placementsList.appendChild(node);
@@ -137,6 +174,8 @@ function bindPlacementNode(node, placement, index) {
   const kindField = node.querySelector('[data-field="kind"]');
   const previewImageField = node.querySelector('[data-field="preview_image_file"]');
   const imageUploadField = node.querySelector(".image-upload-field");
+
+  restoreFileInput(previewImageField, placement.preview_image_file);
 
   node.querySelectorAll("[data-field]").forEach((field) => {
     const key = field.dataset.field;
@@ -151,6 +190,7 @@ function bindPlacementNode(node, placement, index) {
         placement[key] = null;
       }
       togglePlacementFields(node, placement);
+      renderPositioningLayer();
       syncJsonOutput();
     });
   });
@@ -160,10 +200,17 @@ function bindPlacementNode(node, placement, index) {
     placement.preview_image_file = file;
     if (file) {
       placement.source_key = stripExtension(file.name);
+      state.imageFilesBySourceKey.set(placement.source_key, file);
       const sourceKeyField = node.querySelector('[data-field="source_key"]');
       sourceKeyField.value = placement.source_key;
     }
     syncJsonOutput();
+    renderPositioningLayer();
+  });
+
+  node.addEventListener("pointerdown", () => {
+    state.selectedPlacementIndex = index;
+    renderPositioningLayer();
   });
 
   node.querySelector(".remove-item").addEventListener("click", () => {
@@ -228,22 +275,32 @@ async function saveTemplate() {
     ? `${apiBase}/pdf-stamp-templates/${state.selectedTemplateId}`
     : `${apiBase}/pdf-stamp-templates`;
 
-  const response = await fetch(url, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  setTemplateSaveResult("Speichere Vorlage und Bilddateien ...", "pending");
+  elements.saveButton.disabled = true;
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
 
-  if (!response.ok) {
-    const detail = await response.text();
-    alert(`Speichern fehlgeschlagen: ${detail}`);
+    const saved = await response.json();
+    rememberTemplateImageFiles();
+    state.selectedTemplateId = saved.id;
+    state.currentTemplate = saved;
+    await persistTemplateImageFiles();
+  } catch (error) {
+    setTemplateSaveResult(`Speichern fehlgeschlagen: ${error.message || error}`, "error");
     return;
+  } finally {
+    elements.saveButton.disabled = false;
   }
-
-  const saved = await response.json();
-  state.selectedTemplateId = saved.id;
-  state.currentTemplate = saved;
+  await hydrateTemplateImageFiles();
   await loadTemplates();
+  setTemplateSaveResult("Vorlage inklusive Bilddateien gespeichert.", "success");
 }
 
 async function deleteTemplate() {
@@ -292,9 +349,9 @@ async function generatePreview() {
   const formData = new FormData();
   formData.append("pdf_file", pdfFile);
   formData.append("payload", JSON.stringify(payload));
-  appendStampImages(formData);
+  await appendStampImages(formData);
 
-  const response = await fetch(`${apiBase}/pdf-stamps/preview`, {
+  const response = await fetch(`${apiBase}/pdf-stamps/preview-page`, {
     method: "POST",
     body: formData,
   });
@@ -307,8 +364,59 @@ async function generatePreview() {
   if (state.previewUrl) {
     URL.revokeObjectURL(state.previewUrl);
   }
+  state.previewPage = {
+    width: Number(response.headers.get("X-PDF-Page-Width")) || 595.28,
+    height: Number(response.headers.get("X-PDF-Page-Height")) || 841.89,
+    pageCount: Number(response.headers.get("X-PDF-Page-Count")) || 1,
+  };
   state.previewUrl = URL.createObjectURL(await response.blob());
-  elements.previewFrame.src = state.previewUrl;
+  elements.previewImage.onload = activateInteractivePreview;
+  elements.previewImage.onerror = () => {
+    elements.positioningStatus.textContent = "Die PDF-Vorschau konnte nicht als interaktive Seite geladen werden.";
+  };
+  elements.previewImage.src = state.previewUrl;
+  elements.previewImage.decode().then(activateInteractivePreview).catch(() => {});
+}
+
+function activateInteractivePreview() {
+  elements.previewStage.classList.add("has-preview");
+  elements.previewPlaceholder.classList.add("is-hidden");
+  elements.positioningHelp.classList.remove("is-hidden");
+  elements.toggleHandlesButton.disabled = false;
+  updateHandleVisibility();
+  schedulePositioningLayerRender();
+}
+
+function togglePlacementHandles() {
+  state.handlesVisible = !state.handlesVisible;
+  updateHandleVisibility();
+}
+
+function updateHandleVisibility() {
+  elements.previewStage.classList.toggle("handles-hidden", !state.handlesVisible);
+  elements.toggleHandlesButton.textContent = state.handlesVisible
+    ? "Ziehgriffe ausblenden"
+    : "Ziehgriffe einblenden";
+  elements.toggleHandlesButton.setAttribute("aria-pressed", String(state.handlesVisible));
+  elements.toggleHandlesButton.style.setProperty(
+    "background",
+    state.handlesVisible ? "#e5f2ff" : "#fff1da",
+    "important",
+  );
+  const handleToggleColor = state.handlesVisible ? "#e5f2ff" : "#fff1da";
+  elements.toggleHandlesButton.style.setProperty(
+    "background-image",
+    `linear-gradient(${handleToggleColor}, ${handleToggleColor})`,
+    "important",
+  );
+  elements.toggleHandlesButton.style.setProperty(
+    "border-color",
+    state.handlesVisible ? "#0a6bdc" : "#9c6328",
+  );
+  elements.toggleHandlesButton.style.setProperty(
+    "color",
+    state.handlesVisible ? "#064b9a" : "#63370d",
+  );
 }
 
 async function saveStampedPdfLocally() {
@@ -335,7 +443,7 @@ async function saveStampedPdfLocally() {
   const formData = new FormData();
   formData.append("pdf_file", pdfFile);
   formData.append("payload", JSON.stringify(payload));
-  appendStampImages(formData);
+  await appendStampImages(formData);
   setSaveResult("Speichere gestempeltes PDF ...", "pending");
   elements.saveLocalButton.disabled = true;
 
@@ -480,15 +588,247 @@ function buildPreviewImageUploadName(item) {
   return `${sourceKey}${extension}`;
 }
 
-function appendStampImages(formData) {
+async function appendStampImages(formData) {
+  const uploadedSourceKeys = new Set();
   for (const file of elements.previewImageFiles.files) {
     formData.append("stamp_images", file);
+    uploadedSourceKeys.add(stripExtension(file.name));
   }
   for (const item of state.currentTemplate.items) {
-    if (item.kind === "image" && item.preview_image_file) {
-      formData.append("stamp_images", item.preview_image_file, buildPreviewImageUploadName(item));
+    const imageFile = item.preview_image_file || state.imageFilesBySourceKey.get(item.source_key);
+    if (item.kind === "image" && imageFile && !uploadedSourceKeys.has(item.source_key)) {
+      formData.append("stamp_images", imageFile, buildPreviewImageUploadName({ ...item, preview_image_file: imageFile }));
+      uploadedSourceKeys.add(item.source_key);
     }
   }
+}
+
+function rememberTemplateImageFiles() {
+  for (const item of state.currentTemplate.items) {
+    if (item.kind === "image" && item.source_key && item.preview_image_file) {
+      state.imageFilesBySourceKey.set(item.source_key, item.preview_image_file);
+    }
+  }
+}
+
+async function persistTemplateImageFiles() {
+  if (!state.selectedTemplateId) {
+    return;
+  }
+  for (const item of state.currentTemplate.items) {
+    if (item.kind !== "image" || !item.source_key) {
+      continue;
+    }
+    const imageFile = item.preview_image_file || state.imageFilesBySourceKey.get(item.source_key);
+    if (!imageFile) {
+      continue;
+    }
+    const formData = new FormData();
+    formData.append("image_file", imageFile, imageFile.name);
+    const response = await fetch(
+      `${apiBase}/pdf-stamp-templates/${state.selectedTemplateId}/images/${encodeURIComponent(item.source_key)}`,
+      { method: "PUT", body: formData },
+    );
+    if (!response.ok) {
+      throw new Error(await response.text());
+    }
+  }
+}
+
+async function hydrateTemplateImageFiles() {
+  for (const item of state.currentTemplate.items) {
+    if (item.kind !== "image" || !item.source_key) {
+      continue;
+    }
+    let imageFile = state.imageFilesBySourceKey.get(item.source_key) || null;
+    if (!imageFile && state.selectedTemplateId) {
+      const response = await fetch(
+        `${apiBase}/pdf-stamp-templates/${state.selectedTemplateId}/images/${encodeURIComponent(item.source_key)}`,
+      );
+      if (response.ok) {
+        const imageBlob = await response.blob();
+        imageFile = new File([imageBlob], `${item.source_key}.image`, { type: imageBlob.type || "image/png" });
+        state.imageFilesBySourceKey.set(item.source_key, imageFile);
+      }
+    }
+    item.preview_image_file = imageFile;
+  }
+}
+
+function restoreFileInput(fileInput, file) {
+  if (!file) {
+    return;
+  }
+  try {
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInput.files = transfer.files;
+  } catch {
+    // The asset remains available for preview and PDF generation even in restrictive browsers.
+  }
+}
+
+function renderPositioningLayer() {
+  elements.positioningLayer.innerHTML = "";
+  elements.previewStage.querySelectorAll(".placement-handle").forEach((handle) => handle.remove());
+  if (!state.previewPage || !elements.previewImage.naturalWidth) {
+    elements.positioningStatus.textContent = "Vorschau wird geladen ...";
+    return false;
+  }
+
+  let handleCount = 0;
+  state.currentTemplate.items.forEach((placement, index) => {
+    if (placement.page_number && placement.page_number !== 1) {
+      return;
+    }
+    const handle = document.createElement("button");
+    handle.type = "button";
+    handle.className = "placement-handle";
+    if (state.selectedPlacementIndex === index) {
+      handle.classList.add("is-selected");
+    }
+    handle.textContent = placementLabel(placement, index);
+    handle.title = "Ziehen, um die Position auf dem PDF zu aendern";
+    Object.assign(handle.style, {
+      position: "absolute",
+      zIndex: "99",
+      display: "inline-flex",
+      pointerEvents: "auto",
+      alignItems: "center",
+      gap: "6px",
+      padding: "8px 11px",
+      border: "2px solid #075fc7",
+      borderRadius: "999px",
+      color: "#ffffff",
+      background: "#0a6bdc",
+      boxShadow: "0 4px 14px rgba(5, 55, 112, 0.45)",
+      fontSize: "12px",
+      fontWeight: "700",
+      whiteSpace: "nowrap",
+      cursor: "grab",
+      transform: "translate(-18%, -18%)",
+    });
+    positionHandle(handle, placement);
+    handle.addEventListener("pointerdown", (event) => startPlacementDrag(event, index, handle));
+    elements.previewStage.appendChild(handle);
+    handleCount += 1;
+  });
+  elements.positioningStatus.textContent = handleCount
+    ? `${handleCount} Ziehgriff${handleCount === 1 ? "" : "e"} aktiv. Blau = Stempel, Gold = ausgewaehlt.`
+    : "Auf der ersten Vorschauseite ist kein Stempel aktiv.";
+  return true;
+}
+
+function schedulePositioningLayerRender() {
+  let attempts = 0;
+  const renderWhenReady = () => {
+    const rendered = safelyRenderPositioningLayer();
+    if (!rendered && attempts < 12) {
+      attempts += 1;
+      window.setTimeout(renderWhenReady, 100);
+    }
+  };
+  requestAnimationFrame(renderWhenReady);
+}
+
+function safelyRenderPositioningLayer() {
+  try {
+    return renderPositioningLayer();
+  } catch (error) {
+    elements.positioningStatus.textContent = `Drag-Ansicht konnte nicht aufgebaut werden: ${error.message || error}`;
+    elements.positioningStatus.classList.add("is-error");
+    return false;
+  }
+}
+
+function startPlacementDrag(event, index, handle) {
+  event.preventDefault();
+  event.stopPropagation();
+  state.selectedPlacementIndex = index;
+  handle.classList.add("is-dragging");
+  handle.setPointerCapture(event.pointerId);
+  movePlacementToPointer(index, event.clientX, event.clientY, handle);
+
+  const onMove = (moveEvent) => {
+    movePlacementToPointer(index, moveEvent.clientX, moveEvent.clientY, handle);
+  };
+  const onEnd = () => {
+    handle.classList.remove("is-dragging");
+    handle.removeEventListener("pointermove", onMove);
+    handle.removeEventListener("pointerup", onEnd);
+    handle.removeEventListener("pointercancel", onEnd);
+    renderPositioningLayer();
+  };
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("pointerup", onEnd);
+  handle.addEventListener("pointercancel", onEnd);
+}
+
+function movePlacementToPointer(index, clientX, clientY, handle) {
+  const placement = state.currentTemplate.items[index];
+  const stageRect = elements.previewStage.getBoundingClientRect();
+  if (!placement || !state.previewPage || !stageRect.width || !stageRect.height) {
+    return;
+  }
+
+  const localX = clamp(clientX - stageRect.left, 0, stageRect.width);
+  const localY = clamp(clientY - stageRect.top, 0, stageRect.height);
+  const pageX = (localX / stageRect.width) * state.previewPage.width;
+  const pageY = ((stageRect.height - localY) / stageRect.height) * state.previewPage.height;
+  const anchor = pageAnchorPoint(placement.page_anchor);
+
+  placement.x = roundToTwo(pageX - (anchor.x * state.previewPage.width));
+  placement.y = roundToTwo(pageY - (anchor.y * state.previewPage.height));
+  updatePositionInputs(index, placement);
+  positionHandle(handle, placement);
+  syncJsonOutput();
+}
+
+function positionHandle(handle, placement) {
+  const anchor = pageAnchorPoint(placement.page_anchor);
+  const pdfX = (anchor.x * state.previewPage.width) + numberOrDefault(placement.x, 0);
+  const pdfY = (anchor.y * state.previewPage.height) + numberOrDefault(placement.y, 0);
+  handle.style.left = `${clamp((pdfX / state.previewPage.width) * 100, 0, 100)}%`;
+  handle.style.top = `${clamp(((state.previewPage.height - pdfY) / state.previewPage.height) * 100, 0, 100)}%`;
+}
+
+function updatePositionInputs(index, placement) {
+  const node = elements.placementsList.querySelector(`[data-placement-index="${index}"]`);
+  if (!node) {
+    return;
+  }
+  node.querySelector('[data-field="x"]').value = placement.x;
+  node.querySelector('[data-field="y"]').value = placement.y;
+}
+
+function pageAnchorPoint(anchor) {
+  const points = {
+    top_left: { x: 0, y: 1 },
+    top_center: { x: 0.5, y: 1 },
+    top_right: { x: 1, y: 1 },
+    middle_left: { x: 0, y: 0.5 },
+    center: { x: 0.5, y: 0.5 },
+    middle_right: { x: 1, y: 0.5 },
+    bottom_left: { x: 0, y: 0 },
+    bottom_center: { x: 0.5, y: 0 },
+    bottom_right: { x: 1, y: 0 },
+  };
+  return points[anchor] || points.bottom_left;
+}
+
+function placementLabel(placement, index) {
+  if (placement.kind === "image") {
+    return `Bild ${index + 1}`;
+  }
+  return placement.static_value || placement.source_key || `Stempel ${index + 1}`;
+}
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function roundToTwo(value) {
+  return Math.round(value * 100) / 100;
 }
 
 function setSaveResult(message, state) {
@@ -499,5 +839,16 @@ function setSaveResult(message, state) {
   }
   if (state === "pending") {
     elements.saveResult.classList.add("is-pending");
+  }
+}
+
+function setTemplateSaveResult(message, state) {
+  elements.templateSaveResult.textContent = message;
+  elements.templateSaveResult.classList.remove("is-error", "is-pending");
+  if (state === "error") {
+    elements.templateSaveResult.classList.add("is-error");
+  }
+  if (state === "pending") {
+    elements.templateSaveResult.classList.add("is-pending");
   }
 }

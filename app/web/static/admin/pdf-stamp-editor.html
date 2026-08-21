@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PDF Stamp Template Editor</title>
-  <link rel="stylesheet" href="/static/admin/pdf-stamp-editor.css?v=20260429-2">
+  <link rel="stylesheet" href="/static/admin/pdf-stamp-editor.css?v=20260821-8">
 </head>
 <body>
   <div class="shell">
@@ -16,7 +16,10 @@
           <h1>PDF Stamp Editor</h1>
         </div>
       </div>
-      <button id="new-template-button" class="ghost-button" type="button">Neue Vorlage</button>
+      <div class="sidebar-actions">
+        <button id="new-template-button" class="ghost-button" type="button">Neue Vorlage</button>
+        <button id="simple-view-toggle" class="simple-view-toggle" type="button" aria-pressed="false">Simple Ansicht</button>
+      </div>
       <div class="panel-heading">
         <h2>Vorlagen</h2>
         <span id="template-count" class="counter">0</span>
@@ -34,9 +37,12 @@
           <p class="eyebrow">Reusable Template Management</p>
           <h2>Vorlagen pflegen, testen und spaeter in die ECM-Admin-App einbetten</h2>
         </div>
-        <div class="hero-actions">
-          <button id="save-template-button" class="primary-button" type="button">Vorlage speichern</button>
-          <button id="delete-template-button" class="danger-button" type="button">Loeschen</button>
+        <div class="hero-controls">
+          <div class="hero-actions">
+            <button id="save-template-button" class="primary-button" type="button">Vorlage speichern</button>
+            <button id="delete-template-button" class="danger-button" type="button">Loeschen</button>
+          </div>
+          <p id="template-save-result" class="template-save-result" aria-live="polite"></p>
         </div>
       </section>
 
@@ -99,10 +105,17 @@
             <div class="preview-action-row full-width">
               <button id="preview-button" class="secondary-button" type="button">Preview erzeugen</button>
               <button id="save-local-button" class="primary-button" type="button">Gestempeltes PDF lokal speichern</button>
+              <button id="toggle-handles-button" class="ghost-button handle-toggle-button" type="button" aria-pressed="true" disabled>Ziehgriffe ausblenden</button>
             </div>
             <div id="save-result" class="save-result full-width"></div>
           </div>
-          <iframe id="preview-frame" title="PDF preview"></iframe>
+          <div id="preview-stage" class="preview-stage" aria-label="Interaktive PDF-Vorschau">
+            <img id="preview-image" alt="">
+            <div id="positioning-layer" class="positioning-layer"></div>
+            <p id="preview-placeholder" class="preview-placeholder">PDF auswaehlen und Preview erzeugen. Danach lassen sich die Stempel direkt auf der ersten Seite ziehen.</p>
+          </div>
+          <p id="positioning-help" class="positioning-help is-hidden">Stempel auf der Vorschau ziehen. Die Offset-Werte werden automatisch uebernommen.</p>
+          <p id="positioning-status" class="positioning-status">Noch keine interaktive Vorschau erzeugt.</p>
         </div>
 
         <div class="card placements-card">
@@ -179,7 +192,7 @@
         <label class="image-upload-field full-width">
           <span>Bild fuer Preview</span>
           <input data-field="preview_image_file" type="file" accept="image/*">
-          <small class="field-hint">Waehlt eine lokale Bilddatei fuer dieses Element. Der `source_key` wird automatisch aus dem Dateinamen gesetzt.</small>
+          <small class="field-hint">Waehlt eine lokale Bilddatei fuer dieses Element. Beim Speichern der Vorlage wird sie dauerhaft mit dieser Vorlage abgelegt. Der `source_key` wird automatisch aus dem Dateinamen gesetzt.</small>
         </label>
         <label class="full-width">
           <span>Statischer Text</span>
@@ -245,6 +258,6 @@
     </article>
   </template>
 
-  <script src="/static/admin/pdf-stamp-editor.js?v=20260429-2"></script>
+  <script src="/static/admin/pdf-stamp-editor.js?v=20260821-16"></script>
 </body>
 </html>

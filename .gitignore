@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 debug-preview.pdf
 output/
+data/template-assets/
+.chrome-drag-test/
+server.*.log
