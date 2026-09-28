@@ -139,7 +139,7 @@ Das mitgelieferte Admin-UI nutzt genau diese Endpunkte und kann spaeter 1:1 durc
 `page_strategy` wird im Preview bereits beruecksichtigt fuer `all`, `first` und `last`.
 `save-local` speichert serverseitig ein neues gestempeltes PDF im lokalen Ausgabeordner. `persist-ecm` ist als ECM-Ready Vertrag vorbereitet und liefert aktuell bewusst `501 Not Implemented`, bis ein echter ECM-Adapter angeschlossen ist.
 
-## Architekturhinweise fuer euer ECM
+## Architekturhinweise fuer ECM
 
 - Dokumente selbst sollten nicht in PostgreSQL gestempelt werden, sondern im Storage liegen bleiben.
 - In PostgreSQL speichert ihr nur Vorlagen, Positionen, Versionen und die benoetigten Indexdaten.
